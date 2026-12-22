@@ -1,0 +1,434 @@
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title> Zuri Cat 1 of 2 Three.js & Tweakpane Movement and Animation</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+    }
+
+    /* it was this or Verdana */
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: #172322;
+      color: #e9eeeb;
+    }
+
+    #app {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+      height: 100dvh;
+    }
+
+    #viewport {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      background: #182827;
+    }
+
+    /* different style of canvas */
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    #heading {
+      position: absolute;
+      top: 22px;
+      left: 24px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 650;
+      margin: 0 0 5px;
+      letter-spacing: -.5px;
+    }
+
+    #hint {
+      position: absolute;
+      bottom: 18px;
+      right: 24px;
+      pointer-events: none;
+      color: #ffffff;
+      font-size: 12px;
+    }
+
+    #status {
+      font-size: 12px;
+      color: #0de7ff;
+    }
+
+    aside {
+      background: #6c4028;
+      border-left: 1px solid #33423e;
+      padding: 15px;
+      overflow: auto;
+    }
+
+    aside h2 {
+      font-size: 15px;
+      margin: 0 0 10px;
+    }
+
+    aside p {
+      color: #ffffff;
+      font-size: 12px;
+      line-height: 1.5;
+      margin: 0 0 15px;
+    }
+
+    #pane {
+      --tp-base-background-color: #23312e;
+      --tp-base-shadow-color: #070c0a44;
+      --tp-font-family: Arial, sans-serif;
+      --tp-base-background-color: #352323;
+      --tp-base-shadow-color: #00000044;
+
+      --tp-button-foreground-color: #241410;
+      --tp-button-background-color-hover: #d38a55;
+      --tp-button-background-color: #bf7545;
+
+      --tp-label-foreground-color: #e0c5b8;
+
+      --tp-input-foreground-color: #e9a66c;
+      --tp-input-background-color-hover: #633b35;
+      --tp-input-background-color: #503030;
+
+      --tp-container-background-color: #422929;
+      --tp-container-foreground-color: #e8c5ae;
+
+      --tp-groove-foreground-color: #75463a;
+    }
+
+    /* adjustment for other users (adjusted and explained to me by agy)*/
+    @media (max-width: 700px) {
+      #app {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(330px, 57dvh) auto;
+        height: auto;
+        min-height: 100dvh;
+      }
+
+      aside {
+        border-left: 0;
+        border-top: 1px solid #33423e;
+        overflow: visible;
+      }
+
+      #heading {
+        top: 14px;
+        left: 15px;
+      }
+
+      #hint {
+        left: 15px;
+        bottom: 12px;
+      }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "tweakpane": "https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpane.min.js"
+      }
+    }
+  </script>
+</head>
+
+<body>
+  <main id="app">
+    <section id="viewport" aria-label="3D cat preview">
+      <div id="heading">
+        <h1>Cat Zuri</h1>
+        <div id="status" role="status">Loading model and textures…</div>
+      </div>
+      <div id="hint"> Use mouse to orbit the cat!</div>
+    </section>
+    <aside>
+      <h2>Control The Cats Position</h2>
+      <p>Use the following sliders to translate/rotate each of legs or the head. A positive slide moves the leg forward
+        (angles are in degress).</p>
+      <div id="pane"></div>
+      <p style="margin-top:15px">The "Walk in place" animation adds a leg motion to your pose. Note that this is just a
+        premade walk cycle, not a foot locking system locomotion system which will come soon!</p>
+    </aside>
+  </main>
+  <script>
+    // Extra bit of "Error Handling"
+    window.addEventListener('error', () => {
+      const status = document.getElementById('status');
+      if (status.textContent.startsWith('Loading')) {
+        status.textContent = 'Could not start. Check internet access and WebGL support.';
+      }
+    }, true);
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { Pane } from 'tweakpane';
+
+    // Setting up the Three.js scene.
+    const status = document.getElementById('status');
+    const viewport = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x292929);
+
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // This maybe default but putting it anyways just in case
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMappingExposure = 1.15;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    viewport.appendChild(renderer.domElement);
+
+    const orbit = new OrbitControls(camera, renderer.domElement);
+    orbit.dampingFactor = 0.08;
+    orbit.enableDamping = true;
+    // The Directional lighting we learned from class this was the setting that brought out the color of the fur best.
+    // This took a lot of trial and error after getting recommendation on light positioning from a friend. 
+    scene.add(new THREE.HemisphereLight(0xf3f7ff, 0x65736b, 3));
+    function addLight(color, intensity, position) {
+      const light = new THREE.DirectionalLight(color, intensity);
+      light.position.set(...position);
+      scene.add(light);
+    }
+    // These were teh colors that matched the closest
+    addLight(0xffecd9, 2.5, [2, 3, 3]);
+    addLight(0xcde0ff, 1.2, [-3, 2, -3]);
+    addLight(0xe0fff0, 1.5, [0, 3, -4]);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(200, 200),
+      new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 1 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    function resize() {
+      const w = viewport.clientWidth, h = viewport.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    new ResizeObserver(resize).observe(viewport);
+    resize();
+
+    // Offset for sliders parameters
+    const poseSetting = {
+      headTurn: 0, headPitch: 0,
+      frontLeft: 0, frontRight: 0, backLeft: 0, backRight: 0,
+      elbowLeft: 0, elbowRight: 0, kneeLeft: 0, kneeRight: 0,
+      walk: false, stride: 15, speed: 1,
+      showBones: false
+    };
+    const defaults = { ...poseSetting }; // more compact way of writting it out
+
+    const pane = new Pane({ container: document.getElementById('pane'), title: 'Cat Pose Controls' });
+    pane.disabled = true;
+
+    const angleSlider = (folder, key, label, min, max) =>
+      folder.addBinding(poseSetting, key, { label, min, max, step: 1 });
+    const head = pane.addFolder({ title: 'Head' });
+    angleSlider(head, 'headTurn', 'Turn Head Left and Right', -45, 45);
+    angleSlider(head, 'headPitch', 'Turn Head Up and Down', -25, 30);
+
+    const legs = pane.addFolder({ title: 'Leg Sway' });
+    angleSlider(legs, 'frontLeft', 'Front Left Leg', -36, 36);
+    angleSlider(legs, 'frontRight', 'Front Right Leg', -36, 36);
+    angleSlider(legs, 'backLeft', 'Rear Left Leg', -36, 36);
+    angleSlider(legs, 'backRight', 'Rear right Leg', -36, 36);
+
+    const joints = pane.addFolder({ title: 'Elbows & Knees', expanded: false });
+    angleSlider(joints, 'elbowLeft', 'Front Left Joint', 0, 65);
+    angleSlider(joints, 'elbowRight', 'Front Right Joint', 0, 65);
+    angleSlider(joints, 'kneeLeft', 'Rear Left Joint', 0, 65);
+    angleSlider(joints, 'kneeRight', 'Rear Right Joint', 0, 65);
+
+    const walk = pane.addFolder({ title: 'Walk in place' });
+    walk.addBinding(poseSetting, 'walk', { label: 'Animate' });
+    angleSlider(walk, 'stride', 'Stride', 5, 30);
+    walk.addBinding(poseSetting, 'speed', { label: 'Cycles / sec', min: 0.2, max: 2.5, step: 0.1 });
+
+    const view = pane.addFolder({ title: 'View' });
+    view.addBinding(poseSetting, 'showBones', { label: 'Show Cats Armature' });
+    view.addButton({ title: 'Reset pose' }).on('click', () => {
+      Object.assign(poseSetting, defaults);
+      walkPhase = 0;
+      pane.refresh();
+      applyPosition();
+      setView('front');
+    });
+    view.addButton({ title: 'Front Angle  View' }).on('click', () => setView('front'));
+    view.addButton({ title: 'Side view' }).on('click', () => setView('side'));
+
+
+    // Load up THE KITTY
+    const loader = new GLTFLoader();
+    let cat, skeletonHelper, bounds, walkPhase = 0;
+    const bones = new Map();
+    const boneAxes = new Map();
+    const localOriginalQuat = new Map();
+
+    // RAW Default Cat Meta-rig Armature names aparantly could rename them, 
+    // but I don't see much use for that in the future
+    const boneNames = [
+      'upper_arm.L', 'upper_arm.R', 'forearm.L', 'forearm.R',
+      'thigh.L', 'thigh.R', 'shin.L', 'shin.R', 'spine.006'
+    ];
+    const clamp = THREE.MathUtils.clamp; // easy util grabs
+    const radians = THREE.MathUtils.degToRad;
+    const xFactor = new THREE.Vector3(1, 0, 0);
+    const yFactor = new THREE.Vector3(0, 1, 0); // possibly for future 
+    const rotationaloffset = new THREE.Quaternion();
+
+
+    // ngl had to go back and remember some basic Trig for this portion (was very slow that day) and agy to fix a minor syntax error.
+    function setView(which) {
+      if (!bounds) return;
+      const center = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
+      // Centering the view of the cat
+      orbit.target.copy(center);
+      orbit.target.y += size.y * 0.05;
+      const distance = Math.max(size.z, size.x, size.y) /
+        (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) *
+        Math.max(1.2, 1.1 / camera.aspect);
+      const direction = which === 'side'
+        ? new THREE.Vector3(1, 0.15, 0)
+        : new THREE.Vector3(1, 0.30, 0.98);
+      direction.normalize();
+      camera.position.copy(orbit.target).addScaledVector(direction, distance);
+      orbit.minDistance = distance * 0.05;
+      orbit.maxDistance = distance * 5;
+      orbit.update();
+    }
+
+    async function loadCat() {
+      const gltf = await loader.loadAsync('./Zuri_The_Cat.glb');
+      cat = gltf.scene;
+      scene.add(cat);
+      cat.updateMatrixWorld(true);
+      cat.traverse(obj => {
+        if (obj.isBone) {
+          const index = gltf.parser.associations.get(obj)?.nodes;
+          const originalName = gltf.parser.json.nodes[index]?.name;
+          bones.set(originalName ?? obj.name, obj);
+        }
+        if (obj.isSkinnedMesh) {// frustum culling
+          obj.frustumCulled = false;
+        }
+      });
+
+      // Keeps the Scene and Render in sync.
+      for (const name of boneNames) {
+        const bone = bones.get(name) ??
+          cat.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));
+        if (!bone?.isBone) throw new Error('Bone not found: ' + name);
+        bones.set(name, bone);
+        localOriginalQuat.set(name, bone.quaternion.clone());
+        const inverse = bone.getWorldQuaternion(new THREE.Quaternion()).invert();
+        boneAxes.set(name, {
+          x: xFactor.clone().applyQuaternion(inverse).normalize(),
+          y: yFactor.clone().applyQuaternion(inverse).normalize()
+        });
+      }
+      // Where the bounding box is to keep a measurement from the floor for later
+      bounds = new THREE.Box3().setFromObject(cat, true);
+      ground.position.y = bounds.min.y - 0.002;
+      setView('front');
+
+      skeletonHelper = new THREE.SkeletonHelper(cat);
+      skeletonHelper.visible = false;
+      scene.add(skeletonHelper);;
+
+      // Just keep the load blank
+      pane.disabled = false;
+      status.style.display = 'none';
+      applyPosition();
+    }
+
+    // rotational offset func
+    // Helper Function that allows for basics axial rotation
+    function rotateBone(name, axis, degrees) {
+      const bone = bones.get(name);
+      if (!bone) return;
+      rotationaloffset.setFromAxisAngle(boneAxes.get(name)[axis], radians(degrees));
+      bone.quaternion.copy(localOriginalQuat.get(name)).multiply(rotationaloffset);
+    }
+
+    function applyPosition() {
+      if (!cat || localOriginalQuat.size !== boneNames.length) return;
+
+      // Calculation for the cats walk
+      const movement = poseSetting.walk ? Math.sin(walkPhase) : 0;
+      const a = movement * poseSetting.stride;
+      const b = -a;
+      const bendDiagonalOne = Math.max(0, -movement) * 22;// agy ide suggested that 22 is a good amplitude
+      const bendDiagonalTwo = Math.max(0, movement) * 22;
+
+      // LIMITERS 
+      rotateBone('upper_arm.L', 'x', -clamp(poseSetting.frontLeft + a, -45, 45));
+      rotateBone('upper_arm.R', 'x', -clamp(poseSetting.frontRight + b, -45, 45));
+      rotateBone('thigh.L', 'x', -clamp(poseSetting.backLeft + b, -45, 45));
+      rotateBone('thigh.R', 'x', -clamp(poseSetting.backRight + a, -45, 45));
+
+      // Proper opposite anatomical directions for bending without to much texture stretching.
+      rotateBone('forearm.L', 'x', clamp(poseSetting.elbowLeft + bendDiagonalTwo, 0, 65));
+      rotateBone('forearm.R', 'x', clamp(poseSetting.elbowRight + bendDiagonalOne, 0, 65));
+      rotateBone('shin.L', 'x', -clamp(poseSetting.kneeLeft + bendDiagonalOne, 0, 65));
+      rotateBone('shin.R', 'x', -clamp(poseSetting.kneeRight + bendDiagonalTwo, 0, 65));
+
+      // Head movement
+      const headAxes = boneAxes.get('spine.006');
+      const headBone = bones.get('spine.006');
+      headBone.quaternion.copy(localOriginalQuat.get('spine.006'));
+      rotationaloffset.setFromAxisAngle(headAxes.y, radians(poseSetting.headTurn));
+      headBone.quaternion.multiply(rotationaloffset);
+      rotationaloffset.setFromAxisAngle(headAxes.x, radians(-poseSetting.headPitch));
+      headBone.quaternion.multiply(rotationaloffset);
+
+      if (skeletonHelper) skeletonHelper.visible = poseSetting.showBones;
+    }
+
+    // Animation as done in class with a slight change
+    let previousTime = performance.now();
+    function animate(now) {
+      const timeDelta = Math.min((now - previousTime) / 1000, 0.1);
+      previousTime = now;
+      if (poseSetting.walk) walkPhase = (walkPhase + timeDelta * poseSetting.speed * Math.PI * 2) % (Math.PI * 2);
+      applyPosition();
+      orbit.update();
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+    // "Error Handling"
+    loadCat().catch(error => {
+      console.error(error);
+      status.textContent = 'Could not load cat: ' + error.message;
+      pane.disabled = true;
+    });
+  </script>
+
+</body>
+
+</html>
